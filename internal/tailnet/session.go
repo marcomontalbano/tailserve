@@ -17,15 +17,43 @@ import (
 func Hostname(ctx context.Context, client *local.Client) (string, error) {
 	tailscaleStatus, err := client.StatusWithoutPeers(ctx)
 	if err != nil {
-		return "", fmt.Errorf("Tailscale is not reachable: %w", err)
+		return "", &NotConnectedError{Reason: "Tailscale is not running. Open the Tailscale app, or run `tailscale up`", Cause: err}
 	}
 	if tailscaleStatus.BackendState != ipn.Running.String() {
-		return "", fmt.Errorf("Tailscale is %s", strings.ToLower(tailscaleStatus.BackendState))
+		return "", &NotConnectedError{Reason: notRunningReason(tailscaleStatus.BackendState)}
 	}
 	if tailscaleStatus.Self == nil || tailscaleStatus.Self.DNSName == "" {
 		return "", errors.New("Tailscale has no MagicDNS name for this machine")
 	}
 	return strings.TrimSuffix(tailscaleStatus.Self.DNSName, "."), nil
+}
+
+// NotConnectedError says, in words for the user, why Tailscale is not connected.
+// Cause holds the technical detail, when there is one, for the log.
+type NotConnectedError struct {
+	Reason string
+	Cause  error
+}
+
+func (e *NotConnectedError) Error() string { return e.Reason }
+
+func (e *NotConnectedError) Unwrap() error { return e.Cause }
+
+// notRunningReason says, for a backend state other than Running, why Tailscale
+// is not connected and how to fix it.
+func notRunningReason(backendState string) string {
+	switch backendState {
+	case ipn.Stopped.String():
+		return "Tailscale is disconnected. Connect from the Tailscale app, or run `tailscale up`"
+	case ipn.NeedsLogin.String():
+		return "Tailscale is logged out. Log in from the Tailscale app, or run `tailscale up`"
+	case ipn.NeedsMachineAuth.String():
+		return "Tailscale is waiting for this machine to be approved in the admin console"
+	case ipn.Starting.String():
+		return "Tailscale is connecting"
+	default:
+		return "Tailscale is not connected (" + strings.ToLower(backendState) + ")"
+	}
 }
 
 // Session is an open connection to the Tailscale daemon. Mappings stored under

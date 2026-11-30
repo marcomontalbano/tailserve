@@ -215,6 +215,11 @@ func (d *daemon) poll(ctx context.Context) {
 			snapshot.DashboardURL = tailnet.DashboardURL(hostname, allowlist.DashboardPort) + "/"
 		}
 	}
+	// tailscaleCause is the technical detail behind TailscaleError, for the log only.
+	var tailscaleCause error
+	if notConnected, isNotConnected := errors.AsType[*tailnet.NotConnectedError](tailscaleErr); isNotConnected {
+		tailscaleCause = notConnected.Cause
+	}
 	if tailscaleErr != nil {
 		snapshot.TailscaleError = tailscaleErr.Error()
 		snapshot.DashboardError = "Tailscale is not available"
@@ -226,7 +231,7 @@ func (d *daemon) poll(ctx context.Context) {
 	previous := d.snapshot
 	d.snapshot = snapshot
 	d.mu.Unlock()
-	d.logChanges(previous, snapshot)
+	d.logChanges(previous, snapshot, tailscaleCause)
 }
 
 // ensureSession opens a Tailscale session when there is none, or when Tailscale ended the previous one.
@@ -289,8 +294,9 @@ func (d *daemon) reloadConfigIfChanged() {
 	}
 }
 
-// logChanges prints the Services that became Served or stopped being Served, and Tailscale errors as they appear.
-func (d *daemon) logChanges(previous, current status.Snapshot) {
+// logChanges prints the Services that became Served or stopped being Served, and
+// Tailscale errors as they appear, with tailscaleCause when there is one.
+func (d *daemon) logChanges(previous, current status.Snapshot, tailscaleCause error) {
 	previousServedPorts := servedPortSet(previous)
 	currentServedPorts := servedPortSet(current)
 	for _, row := range current.Rows {
@@ -306,7 +312,11 @@ func (d *daemon) logChanges(previous, current status.Snapshot) {
 		}
 	}
 	if current.TailscaleError != "" && current.TailscaleError != previous.TailscaleError {
-		d.logger.Printf("nothing can be served: %s", current.TailscaleError)
+		if tailscaleCause != nil {
+			d.logger.Printf("nothing can be served: %s (%v)", current.TailscaleError, tailscaleCause)
+		} else {
+			d.logger.Printf("nothing can be served: %s", current.TailscaleError)
+		}
 	}
 }
 
