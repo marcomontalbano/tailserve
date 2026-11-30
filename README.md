@@ -21,6 +21,14 @@
     <a href="https://github.com/sponsors/marcomontalbano"><img alt="Sponsor" src="https://img.shields.io/badge/-Sponsor-fafbfc?logo=GitHub%20Sponsors&style=for-the-badge" /></a>
 </p>
 
+<p align="center">
+    <picture>
+        <source media="(prefers-color-scheme: dark)" srcset="./images/screenshot-dark.png">
+        <source media="(prefers-color-scheme: light)" srcset="./images/screenshot-light.png">
+        <img alt="The tailserve dashboard in a browser at a tailnet address, listing three dev servers grouped by repository owner, each with its tool and port" src="./images/screenshot-light.png" width="800">
+    </picture>
+</p>
+
 
 ## :thinking: Why?
 
@@ -70,7 +78,8 @@ tailserve start
 - **Sensitive ports are locked.** SSH, databases, debuggers like the Node inspector and screen sharing are never served by a broad Rule, only by one that names that exact port.
 - **Nothing is left behind.** Everything tailserve serves lives in its own Tailscale session, so stopping tailserve (or a crash) takes it all offline.
 - **It never touches what you served yourself.** Mappings you created with `tailscale serve` are shown, never changed.
-- **A dashboard** at your machine's tailnet address, and at http://localhost:7171 on the machine itself, with a link to every server, grouped by repository.
+- **One dashboard for all your dev servers.** At your machine's tailnet address, and at http://localhost:7171 on the machine itself, with a link to every server, grouped by repository.
+- **It works even without Tailscale.** If Tailscale is off, http://localhost:7171 still lists your dev servers and opens them on your machine, so you can keep working.
 
 
 ## :book: Usage
