@@ -26,7 +26,7 @@ func TestReachableLinksAndGroups(t *testing.T) {
 		{Service: discovery.Service{Port: 3001, ProcessName: "node", Tool: "serve", Folder: "/Users/me/poc"}, State: status.Served, Detail: "https://m:3001"},
 	}
 
-	groups := groupByOwner(reachableLinks(rows, false))
+	groups := groupByOwner(dashboardLinks(rows, false, false))
 
 	want := []group{
 		{Name: "marcomontalbano", Links: []link{
@@ -112,5 +112,84 @@ func TestHandlerOnThisMachineLinksToLocalhost(t *testing.T) {
 	}
 	if strings.Contains(body, "https://m:") {
 		t.Error("the page on this machine links to a tailnet address")
+	}
+}
+
+func TestHandlerExplainsTailscaleProblem(t *testing.T) {
+	snapshot := status.Snapshot{
+		TailscaleError: "Tailscale is disconnected. Connect from the Tailscale app, or run `tailscale up`",
+		Rows: []status.Row{
+			{Service: discovery.Service{Port: 5173, ProcessName: "node", Tool: "vite"}, State: status.NotServed, Detail: "Tailscale is disconnected"},
+			{Service: discovery.Service{Port: 3000, ProcessName: "ruby"}, State: status.NotAllowed},
+		},
+	}
+
+	for _, test := range []struct {
+		name            string
+		isOnThisMachine bool
+		expected        []string
+		unexpected      []string
+	}{
+		{
+			name:            "on the tailnet",
+			isOnThisMachine: false,
+			expected: []string{
+				`<p class="notice-title">Your dev servers are not on your tailnet</p>`,
+				"<p>Tailscale is disconnected. Connect from the Tailscale app, or run <code>tailscale up</code>.</p>",
+				`<div class="service">`,
+			},
+			unexpected: []string{`<a class="service"`, ":3000", `class="not-served"`, `class="is-not-served"`},
+		},
+		{
+			name:            "on this machine",
+			isOnThisMachine: true,
+			expected:        []string{`<a class="service" href="http://localhost:5173/"`},
+			unexpected:      []string{`class="is-not-served"`},
+		},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			recorder := httptest.NewRecorder()
+			Handler(func() status.Snapshot { return snapshot }, test.isOnThisMachine).ServeHTTP(recorder, httptest.NewRequest("GET", "/", nil))
+			body := recorder.Body.String()
+			for _, expected := range test.expected {
+				if !strings.Contains(body, expected) {
+					t.Errorf("the page is missing %q:\n%s", expected, body)
+				}
+			}
+			for _, unexpected := range test.unexpected {
+				if strings.Contains(body, unexpected) {
+					t.Errorf("the page has %q, which it should not", unexpected)
+				}
+			}
+		})
+	}
+}
+
+func TestHandlerExplainsEachNotServedService(t *testing.T) {
+	snapshot := status.Snapshot{Rows: []status.Row{
+		{Service: discovery.Service{Port: 5173, ProcessName: "node", Tool: "vite"}, State: status.NotServed, Detail: "tailnet port 5173 is already used by another mapping"},
+	}}
+	recorder := httptest.NewRecorder()
+	Handler(func() status.Snapshot { return snapshot }, false).ServeHTTP(recorder, httptest.NewRequest("GET", "/", nil))
+
+	body := recorder.Body.String()
+	if strings.Contains(body, `class="notice"`) {
+		t.Error("the page shows the Tailscale notice while Tailscale is connected")
+	}
+	if expected := `<span class="not-served">tailnet port 5173 is already used by another mapping</span>`; !strings.Contains(body, expected) {
+		t.Errorf("the page is missing %q:\n%s", expected, body)
+	}
+}
+
+func TestWithCode(t *testing.T) {
+	for text, want := range map[string]string{
+		"run `tailscale up`": "run <code>tailscale up</code>",
+		"<b> and `x` and `y": "&lt;b&gt; and <code>x</code> and `y",
+		"no quotes at all":   "no quotes at all",
+		"`a<b`":              "<code>a&lt;b</code>",
+	} {
+		if got := string(withCode(text)); got != want {
+			t.Errorf("withCode(%q) = %q, want %q", text, got, want)
+		}
 	}
 }

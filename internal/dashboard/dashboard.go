@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"net/url"
 	"slices"
+	"strings"
 
 	"github.com/marcomontalbano/tailserve/internal/status"
 )
@@ -16,14 +17,16 @@ import (
 //go:embed dashboard.html
 var pageSource string
 
-var page = template.Must(template.New("dashboard").Parse(pageSource))
+var page = template.Must(template.New("dashboard").Funcs(template.FuncMap{"withCode": withCode}).Parse(pageSource))
 
 // localOnlyGroupName titles the group of Services whose Repository has no remote, or that run outside any Repository.
 const localOnlyGroupName = "Local only"
 
 // pageData is what the Dashboard template renders.
 type pageData struct {
-	Groups []group
+	// TailscaleProblem says why Tailscale is not connected, such as "Tailscale is disconnected. Connect …"; empty when it is.
+	TailscaleProblem string
+	Groups           []group
 }
 
 // group is the Services of one Repository owner, such as "marcomontalbano", or of localOnlyGroupName.
@@ -43,7 +46,8 @@ type link struct {
 	Tool string
 	// Folder is the full working folder with "~" for the home folder, which orders the links; empty when unknown.
 	Folder string
-	URL    string
+	// URL opens the Service; empty for a Service that is not on the tailnet, on the tailnet Dashboard.
+	URL string
 	// RepositoryURL is the web page of the Repository; empty when it has no remote.
 	RepositoryURL string
 	// RepositoryHost is the host of RepositoryURL, such as "github.com", for the button's label.
@@ -52,6 +56,9 @@ type link struct {
 	RepositoryFullName string
 	// IsOutsideTailserve marks a Service that someone else made reachable.
 	IsOutsideTailserve bool
+	// NotServedReason says why tailserve could not put this allowed Service on the tailnet;
+	// empty when it is served, or when the Tailscale problem notice already explains it.
+	NotServedReason string
 
 	// groupName is the group the link belongs to.
 	groupName string
@@ -66,18 +73,21 @@ func Handler(currentSnapshot func() status.Snapshot, isOnThisMachine bool) http.
 			return
 		}
 		snapshot := currentSnapshot()
+		links := dashboardLinks(snapshot.Rows, isOnThisMachine, snapshot.TailscaleError != "")
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
-		_ = page.Execute(w, pageData{Groups: groupByOwner(reachableLinks(snapshot.Rows, isOnThisMachine))})
+		_ = page.Execute(w, pageData{TailscaleProblem: snapshot.TailscaleError, Groups: groupByOwner(links)})
 	})
 }
 
-// reachableLinks lists the Served Services of rows, sorted by folder and then
-// port so the Services of one Repository sit together. When isOnThisMachine,
-// each link opens the Service at localhost instead of its tailnet address.
-func reachableLinks(rows []status.Row, isOnThisMachine bool) []link {
+// dashboardLinks lists the Served Services of rows, and the allowed ones that are
+// NotServed, sorted by folder and then port so the Services of one Repository sit
+// together. When isOnThisMachine, each link opens the Service at localhost instead
+// of its tailnet address, which works even for a NotServed one. hasTailscaleProblem
+// leaves out the reason of NotServed links, since the page explains it once.
+func dashboardLinks(rows []status.Row, isOnThisMachine, hasTailscaleProblem bool) []link {
 	var links []link
 	for _, row := range rows {
-		if row.State != status.Served && row.State != status.ServedOutsideTailserve {
+		if row.State != status.Served && row.State != status.ServedOutsideTailserve && row.State != status.NotServed {
 			continue
 		}
 		service := row.Service
@@ -90,6 +100,12 @@ func reachableLinks(rows []status.Row, isOnThisMachine bool) []link {
 			URL:                row.Detail,
 			IsOutsideTailserve: row.State == status.ServedOutsideTailserve,
 			groupName:          localOnlyGroupName,
+		}
+		if row.State == status.NotServed {
+			serviceLink.URL = ""
+			if !hasTailscaleProblem {
+				serviceLink.NotServedReason = row.Detail
+			}
 		}
 		if isOnThisMachine {
 			serviceLink.URL = fmt.Sprintf("http://localhost:%d/", service.Port)
@@ -146,4 +162,24 @@ func groupByOwner(links []link) []group {
 		return cmp.Compare(a.Name, b.Name)
 	})
 	return groups
+}
+
+// withCode escapes text for the page, turning each `quoted` part into a <code>
+// element, as tailserve's messages quote the commands to run.
+func withCode(text string) template.HTML {
+	parts := strings.Split(text, "`")
+	var html strings.Builder
+	for index, part := range parts {
+		escaped := template.HTMLEscapeString(part)
+		switch {
+		case index%2 == 0:
+			html.WriteString(escaped)
+		case index == len(parts)-1:
+			// A backtick without its closing one stays as it is.
+			html.WriteString("`" + escaped)
+		default:
+			html.WriteString("<code>" + escaped + "</code>")
+		}
+	}
+	return template.HTML(html.String())
 }

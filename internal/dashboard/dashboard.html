@@ -17,6 +17,9 @@
       --chip: #232222;
       --faint: #a7a7a7;
       --logo-serve: #f5f5f5;
+      --warning: #fbbf24;
+      --warning-background: rgb(251 191 36 / 0.08);
+      --warning-border: rgb(251 191 36 / 0.3);
       --mono: ui-monospace, "SF Mono", SFMono-Regular, Menlo, monospace;
     }
     @media (prefers-color-scheme: light) {
@@ -30,6 +33,9 @@
         --muted: #6b6b6b;
         --chip: #f4f4f5;
         --logo-serve: #232222;
+        --warning: #b45309;
+        --warning-background: rgb(245 158 11 / 0.1);
+        --warning-border: rgb(180 83 9 / 0.3);
       }
     }
     * { box-sizing: border-box; }
@@ -48,7 +54,7 @@
     /* Each row has two columns: the Service link and the repository button, whose column keeps its width when empty. */
     li { display: grid; grid-template-columns: minmax(0, 1fr) 2.5rem; align-items: center; gap: 0.25rem; padding-right: 0.75rem; }
     li + li { border-top: 1px solid var(--border); }
-    li:has(.service:hover) { background: var(--card-hover); }
+    li:has(a.service:hover) { background: var(--card-hover); }
     .service { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; gap: 1rem; padding: 0.875rem 0.75rem 0.875rem 1rem; color: inherit; text-decoration: none; }
     .service:focus-visible { outline: 2px solid var(--text); outline-offset: -2px; border-radius: 0.5rem; }
     /* Wide enough for a 5-digit port, so the tools line up across rows. */
@@ -69,6 +75,16 @@
     .project { display: inline-flex; align-items: center; gap: 0.5rem; margin: 0 0.25rem 0 0; border-radius: 0.5rem; color: var(--text); font-family: var(--mono); font-size: 12px; text-decoration: none; }
     .project .owner { color: var(--muted); }
     .project:focus-visible { outline: 2px solid var(--text); outline-offset: 2px; }
+    /* Says why the Services are not on the tailnet, such as Tailscale being turned off. */
+    .notice { margin-top: 2rem; padding: 0.875rem 1rem; border: 1px solid var(--warning-border); border-radius: 0.5rem; background: var(--warning-background); }
+    .notice p { margin: 0; }
+    .notice .notice-title { color: var(--warning); font-weight: 600; }
+    .notice p + p { margin-top: 0.25rem; }
+    .notice code { font-family: var(--mono); font-size: 0.875em; }
+    /* An allowed Service kept off the tailnet for a reason of its own: dimmed, with the reason in its location line.
+       When Tailscale itself is not connected, the notice explains it once and the list keeps its colours. */
+    .is-not-served .name, .is-not-served .port { color: var(--muted); }
+    .is-not-served .not-served { color: var(--warning); }
     .empty { margin: 2rem 0 0; padding: 1.5rem 1rem; border: 1px dashed var(--border); border-radius: 0.5rem; color: var(--muted); text-align: center; }
 
     /* On narrow screens the tool and port move under the name. */
@@ -89,21 +105,28 @@
     </header>
 
     <main id="services">
+      {{with .TailscaleProblem}}
+      <div class="notice" role="alert">
+        <p class="notice-title">Your dev servers are not on your tailnet</p>
+        <p>{{withCode .}}.</p>
+      </div>
+      {{end}}
       {{range $groupIndex, $group := .Groups}}
       <section aria-labelledby="group-{{$groupIndex}}">
         <h2 id="group-{{$groupIndex}}">{{$group.Name}}<span class="count">{{len $group.Links}}</span></h2>
         <ul>
           {{range $group.Links}}
-          <li>
+          <li{{if .NotServedReason}} class="is-not-served"{{end}}>
+            {{if .URL}}
             <a class="service" href="{{.URL}}" target="_blank" rel="noopener">
-              <span class="what">
-                <span class="name">{{.Name}}</span>
-                <span class="location">{{.Location}}{{if .IsOutsideTailserve}} · served outside tailserve{{end}}</span>
-              </span>
-              <span class="tool">{{.Tool}}</span>
-              <span class="port">{{.Port}}</span>
+              {{template "serviceDetails" .}}
               <span class="visually-hidden">(opens in a new tab)</span>
             </a>
+            {{else}}
+            <div class="service">
+              {{template "serviceDetails" .}}
+            </div>
+            {{end}}
             {{if .RepositoryURL}}
             <a class="icon-button repository" href="{{.RepositoryURL}}" target="_blank" rel="noopener" aria-label="Open {{.RepositoryFullName}} on {{.RepositoryHost}} (opens in a new tab)" title="Open repository">
               <svg viewBox="0 0 256 256"><path d="M232,64a32,32,0,1,0-40,31v17a8,8,0,0,1-8,8H96a23.84,23.84,0,0,0-8,1.38V95a32,32,0,1,0-16,0v66a32,32,0,1,0,16,0V144a8,8,0,0,1,8-8h88a24,24,0,0,0,24-24V95A32.06,32.06,0,0,0,232,64ZM64,64A16,16,0,1,1,80,80,16,16,0,0,1,64,64ZM96,192a16,16,0,1,1-16-16A16,16,0,0,1,96,192ZM200,80a16,16,0,1,1,16-16A16,16,0,0,1,200,80Z"/></svg>
@@ -165,3 +188,11 @@
   </script>
 </body>
 </html>
+{{define "serviceDetails"}}
+              <span class="what">
+                <span class="name">{{.Name}}</span>
+                <span class="location">{{.Location}}{{if .IsOutsideTailserve}} · served outside tailserve{{end}}{{with .NotServedReason}} · <span class="not-served">{{withCode .}}</span>{{end}}</span>
+              </span>
+              <span class="tool">{{.Tool}}</span>
+              <span class="port">{{.Port}}</span>
+{{end}}
