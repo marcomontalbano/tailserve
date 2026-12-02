@@ -6,19 +6,43 @@ version: 2
 project_name: tailserve
 
 builds:
-  - env:
+  # One build per system, so the Homebrew cask takes only the macOS archives.
+  - &build
+    id: macos
+    env:
       - CGO_ENABLED=0
-    # tailserve finds dev servers with macOS tools; other systems come once discovery is ported.
     goos: [darwin]
     goarch: [amd64, arm64]
     flags: [-trimpath]
     # main.version and main.commit are what `tailserve version` prints.
     ldflags:
       - -s -w -X main.version={{ .Version }} -X main.commit={{ .FullCommit }}
+  - <<: *build
+    id: linux
+    goos: [linux]
 
 archives:
-  - formats: [tar.gz]
+  - id: macos
+    ids: [macos]
+    formats: [tar.gz]
     name_template: "{{ .ProjectName }}_{{ .Version }}_{{ .Os }}_{{ .Arch }}"
+  - id: linux
+    ids: [linux]
+    formats: [tar.gz]
+    name_template: "{{ .ProjectName }}_{{ .Version }}_{{ .Os }}_{{ .Arch }}"
+
+# Linux packages, attached to the GitHub Release.
+nfpms:
+  - ids: [linux]
+    file_name_template: "{{ .ProjectName }}_{{ .Version }}_{{ .Os }}_{{ .Arch }}"
+    formats: [deb, rpm]
+    maintainer: Marco Montalbano
+    description: Serve your dev servers on your tailnet, automatically
+    homepage: https://github.com/marcomontalbano/tailserve
+    license: MIT
+    # tailserve finds dev servers with lsof.
+    dependencies:
+      - lsof
 
 checksum:
   name_template: checksums.txt
@@ -30,6 +54,7 @@ changelog:
 
 homebrew_casks:
   - name: tailserve
+    ids: [macos]
     repository:
       owner: marcomontalbano
       name: homebrew-tap
