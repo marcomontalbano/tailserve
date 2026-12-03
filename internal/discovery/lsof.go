@@ -44,6 +44,11 @@ func (s *LsofScanner) Scan(ctx context.Context) ([]Service, error) {
 	if err != nil {
 		return nil, err
 	}
+	for index := range services {
+		if name, found := programName(services[index].PID); found {
+			services[index].ProcessName = name
+		}
+	}
 
 	if err := s.updateDetails(ctx, services); err != nil {
 		return nil, err

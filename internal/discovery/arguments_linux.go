@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"path/filepath"
 	"strings"
 )
 
@@ -21,4 +22,16 @@ func processArguments(pid int) ([]string, error) {
 		return nil, errors.New("empty command line")
 	}
 	return strings.Split(string(content), "\x00"), nil
+}
+
+// programName returns the name of the program file the process pid runs, such as "node".
+// Linux reports a process by the name of its main thread, which programs can
+// rename: Node calls it "MainThread", so lsof alone would hide that it is node.
+func programName(pid int) (string, bool) {
+	path, err := os.Readlink(fmt.Sprintf("/proc/%d/exe", pid))
+	if err != nil {
+		return "", false
+	}
+	// A program file replaced while running, such as during an upgrade, is marked " (deleted)".
+	return filepath.Base(strings.TrimSuffix(path, " (deleted)")), true
 }

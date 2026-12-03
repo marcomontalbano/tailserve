@@ -8,3 +8,8 @@ import "errors"
 func processArguments(int) ([]string, error) {
 	return nil, errors.New("reading process arguments is only supported on macOS and Linux")
 }
+
+// programName is only needed on Linux: elsewhere lsof already reports the program's name.
+func programName(int) (string, bool) {
+	return "", false
+}
