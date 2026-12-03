@@ -85,6 +85,8 @@ Then, once, let your user change Tailscale's serve settings:
 sudo tailscale set --operator=$USER
 ```
 
+tailserve finds Tailscale by itself, whether it comes from the official install script or from the App Center (the Tailscale snap). If it ever cannot, point it at Tailscale's socket with `TAILSERVE_TAILSCALE_SOCKET=/path/to/tailscaled.sock`.
+
 
 ## :sparkles: In Short
 
