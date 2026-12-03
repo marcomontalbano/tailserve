@@ -9,7 +9,7 @@ permissions:
   contents: read
 
 jobs:
-  test:
+  test-macos:
     # Formatting, vet and the vulnerability check run once, here; test-linux repeats the tests on Linux.
     runs-on: macos-latest
     steps:
