@@ -6,19 +6,65 @@ version: 2
 project_name: tailserve
 
 builds:
-  - env:
+  # One build per system, so the Homebrew cask takes only the macOS archives.
+  - &build
+    id: macos
+    env:
       - CGO_ENABLED=0
-    # tailserve finds dev servers with macOS tools; other systems come once discovery is ported.
     goos: [darwin]
     goarch: [amd64, arm64]
     flags: [-trimpath]
     # main.version and main.commit are what `tailserve version` prints.
     ldflags:
       - -s -w -X main.version={{ .Version }} -X main.commit={{ .FullCommit }}
+  - <<: *build
+    id: linux
+    goos: [linux]
 
 archives:
-  - formats: [tar.gz]
+  - id: macos
+    ids: [macos]
+    formats: [tar.gz]
     name_template: "{{ .ProjectName }}_{{ .Version }}_{{ .Os }}_{{ .Arch }}"
+  - id: linux
+    ids: [linux]
+    formats: [tar.gz]
+    name_template: "{{ .ProjectName }}_{{ .Version }}_{{ .Os }}_{{ .Arch }}"
+
+# Linux packages, attached to the GitHub Release.
+nfpms:
+  - ids: [linux]
+    file_name_template: "{{ .ProjectName }}_{{ .Version }}_{{ .Os }}_{{ .Arch }}"
+    formats: [deb, rpm]
+    maintainer: Marco Montalbano <1681269+marcomontalbano@users.noreply.github.com>
+    vendor: Marco Montalbano
+    # The first line is the summary package managers list; the rest is the long description.
+    description: |-
+      Serve your dev servers on your tailnet, automatically
+      tailserve watches the development servers running on your machine and makes
+      the ones you allow reachable from every device in your Tailscale network,
+      with a dashboard that links to all of them. It needs Tailscale running and
+      logged in to a tailnet.
+    homepage: https://github.com/marcomontalbano/tailserve
+    license: MIT
+    section: net
+    # tailserve finds dev servers with lsof.
+    dependencies:
+      - lsof
+    # The license, and the name, description and icon that Linux app stores show.
+    contents:
+      - src: LICENSE
+        dst: /usr/share/doc/tailserve/copyright
+      - src: packaging/linux/com.marcomontalbano.tailserve.metainfo.xml
+        dst: /usr/share/metainfo/com.marcomontalbano.tailserve.metainfo.xml
+      - src: packaging/linux/icons/com.marcomontalbano.tailserve.svg
+        dst: /usr/share/icons/hicolor/scalable/apps/com.marcomontalbano.tailserve.svg
+      - src: packaging/linux/icons/com.marcomontalbano.tailserve-64.png
+        dst: /usr/share/icons/hicolor/64x64/apps/com.marcomontalbano.tailserve.png
+      - src: packaging/linux/icons/com.marcomontalbano.tailserve-128.png
+        dst: /usr/share/icons/hicolor/128x128/apps/com.marcomontalbano.tailserve.png
+      - src: packaging/linux/icons/com.marcomontalbano.tailserve-256.png
+        dst: /usr/share/icons/hicolor/256x256/apps/com.marcomontalbano.tailserve.png
 
 checksum:
   name_template: checksums.txt
@@ -30,6 +76,7 @@ changelog:
 
 homebrew_casks:
   - name: tailserve
+    ids: [macos]
     repository:
       owner: marcomontalbano
       name: homebrew-tap

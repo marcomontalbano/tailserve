@@ -26,7 +26,6 @@ import (
 	"github.com/marcomontalbano/tailserve/internal/tailnet"
 	"github.com/marcomontalbano/tailserve/internal/wizard"
 	"golang.org/x/term"
-	"tailscale.com/client/local"
 )
 
 const usage = `tailserve serves the allowed development servers of this machine on your tailnet.
@@ -383,7 +382,7 @@ func describeWithoutTailserve(ctx context.Context) (status.Snapshot, error) {
 	}
 	snapshot.RuleCount = len(list.Rules)
 
-	serves, err := tailnet.ListServes(ctx, &local.Client{})
+	serves, err := tailnet.ListServes(ctx, tailnet.NewClient())
 	if err != nil {
 		snapshot.TailscaleError = err.Error()
 	}

@@ -52,10 +52,10 @@ That's it. That's `tailserve`.
 
 ## :rocket: Quickstart
 
-You need macOS and [Tailscale](https://tailscale.com/download) logged in to a tailnet.
+You need macOS or Linux, and [Tailscale](https://tailscale.com/download) logged in to a tailnet.
 
 ```sh
-# install
+# install on macOS (for Linux, see below)
 brew install marcomontalbano/tap/tailserve
 
 # start a dev server as usual, then pick what to serve
@@ -69,6 +69,23 @@ tailserve start
 
 > [!NOTE]
 > Not using Homebrew? Download the archive for your Mac from the [latest release](https://github.com/marcomontalbano/tailserve/releases/latest), or build it with `go install github.com/marcomontalbano/tailserve@latest`.
+
+### On Linux
+
+Download the `.deb` or `.rpm` for your machine from the [latest release](https://github.com/marcomontalbano/tailserve/releases/latest) and install it:
+
+```sh
+sudo apt install ./tailserve_*_linux_amd64.deb   # Debian, Ubuntu
+sudo dnf install ./tailserve_*_linux_amd64.rpm   # Fedora, RHEL
+```
+
+Then, once, let your user change Tailscale's serve settings:
+
+```sh
+sudo tailscale set --operator=$USER
+```
+
+tailserve finds Tailscale by itself, whether it comes from the official install script or from the App Center (the Tailscale snap). If it ever cannot, point it at Tailscale's socket with `TAILSERVE_TAILSCALE_SOCKET=/path/to/tailscaled.sock`.
 
 
 ## :sparkles: In Short
@@ -159,7 +176,7 @@ These ports are never served by a range or a process name, only by a Rule that n
 
 ### Requirements
 
-* macOS
+* macOS or Linux
 * [Go](https://go.dev/dl/) 1.27.4 or greater (`brew install go`)
 * [Tailscale](https://tailscale.com/download) logged in to a tailnet
 

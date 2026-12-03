@@ -3,6 +3,8 @@ bin/
 dist/
 /tailserve
 *.exe
+# the archive copied in for the Linux test container
+test/linux/tailserve.tar.gz
 
 # Go test and profiling output
 *.test

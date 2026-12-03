@@ -39,3 +39,8 @@ func processArguments(pid int) ([]string, error) {
 	}
 	return arguments, nil
 }
+
+// programName is only needed on Linux: elsewhere lsof already reports the program's name.
+func programName(int) (string, bool) {
+	return "", false
+}

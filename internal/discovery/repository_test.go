@@ -88,6 +88,7 @@ func TestToolOf(t *testing.T) {
 		{[]string{"node", "/p/index/node_modules/.bin/../vite/bin/vite.js", "--port", "5182"}, "vite"},
 		{[]string{"node", "/p/docs/node_modules/.bin/../storybook/dist/bin/dispatcher.js", "dev", "--port", "5180"}, "storybook dev"},
 		{[]string{"node", "/p/app/node_modules/@scope/cli/bin.js", "serve"}, "@scope/cli serve"},
+		{[]string{"node", "/root/.npm/_npx/aab42732f01924e5/node_modules/.bin/serve", "-l", "3000"}, "serve"},
 		{[]string{"python3", "-m", "http.server", "8000"}, ""},
 		{[]string{"node", "server.js"}, ""},
 	}

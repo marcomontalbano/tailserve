@@ -76,7 +76,7 @@ func Run(ctx context.Context, configPath, version string, logger *log.Logger) er
 		version:             version,
 		allowlist:           allowlist.New(nil, nil),
 		scanner:             &discovery.LsofScanner{},
-		tailscale:           &local.Client{},
+		tailscale:           tailnet.NewClient(),
 		logger:              logger,
 		dashboardTarget:     "http://" + tailnetDashboardListener.Addr().String(),
 		dashboardLocalPort:  startConfig.DashboardLocalPort,

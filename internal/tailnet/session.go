@@ -17,6 +17,9 @@ import (
 func Hostname(ctx context.Context, client *local.Client) (string, error) {
 	tailscaleStatus, err := client.StatusWithoutPeers(ctx)
 	if err != nil {
+		if _, isDaemonRunning := tailscaledArguments(); isDaemonRunning {
+			return "", &NotConnectedError{Reason: "Tailscale is running, but tailserve cannot reach it. Set `" + SocketVariable + "` to the path of its socket", Cause: err}
+		}
 		return "", &NotConnectedError{Reason: "Tailscale is not running. Open the Tailscale app, or run `tailscale up`", Cause: err}
 	}
 	if tailscaleStatus.BackendState != ipn.Running.String() {

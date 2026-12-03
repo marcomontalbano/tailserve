@@ -9,8 +9,8 @@ permissions:
   contents: read
 
 jobs:
-  test:
-    # tailserve finds dev servers with macOS tools, so it is tested on macOS.
+  test-macos:
+    # Formatting, vet and the vulnerability check run once, here; test-linux repeats the tests on Linux.
     runs-on: macos-latest
     steps:
       - uses: actions/checkout@v7
@@ -36,3 +36,43 @@ jobs:
 
       - name: Check for known vulnerabilities
         run: go run golang.org/x/vuln/cmd/govulncheck@latest ./...
+
+  test-linux:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+
+      # tailserve finds dev servers with lsof, which the tests use too.
+      - name: Install lsof
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq lsof
+
+      - name: Test
+        run: go test ./...
+
+  packages:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+
+      - name: Build a snapshot release
+        uses: goreleaser/goreleaser-action@v7
+        with:
+          distribution: goreleaser
+          version: "~> v2"
+          args: release --snapshot --clean
+        env:
+          # The snapshot never publishes the cask, but the config reads the variable.
+          HOMEBREW_TAP_TOKEN: dummy
+
+      - name: Install the .deb and .rpm and find a dev server
+        run: sh test/linux/test-packages.sh
