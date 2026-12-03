@@ -31,6 +31,8 @@ func toolOf(arguments []string) string {
 
 // packageInNodeModules returns the package that path points into, after its last
 // node_modules folder: "vite" for ".../node_modules/.bin/../vite/bin/vite.js".
+// A command run through its .bin shortcut, as npx does, is named by the shortcut:
+// "serve" for ".../node_modules/.bin/serve".
 func packageInNodeModules(path string) string {
 	const marker = "/node_modules/"
 	cleanPath := filepath.ToSlash(filepath.Clean(path))
@@ -39,6 +41,9 @@ func packageInNodeModules(path string) string {
 		return ""
 	}
 	parts := strings.Split(cleanPath[markerIndex+len(marker):], "/")
+	if len(parts) == 2 && parts[0] == ".bin" {
+		return parts[1]
+	}
 	if len(parts) < 2 || parts[0] == ".bin" || parts[0] == ".pnpm" {
 		return ""
 	}
