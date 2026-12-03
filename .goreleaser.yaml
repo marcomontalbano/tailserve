@@ -36,13 +36,35 @@ nfpms:
   - ids: [linux]
     file_name_template: "{{ .ProjectName }}_{{ .Version }}_{{ .Os }}_{{ .Arch }}"
     formats: [deb, rpm]
-    maintainer: Marco Montalbano
-    description: Serve your dev servers on your tailnet, automatically
+    maintainer: Marco Montalbano <1681269+marcomontalbano@users.noreply.github.com>
+    vendor: Marco Montalbano
+    # The first line is the summary package managers list; the rest is the long description.
+    description: |-
+      Serve your dev servers on your tailnet, automatically
+      tailserve watches the development servers running on your machine and makes
+      the ones you allow reachable from every device in your Tailscale network,
+      with a dashboard that links to all of them. It needs Tailscale running and
+      logged in to a tailnet.
     homepage: https://github.com/marcomontalbano/tailserve
     license: MIT
+    section: net
     # tailserve finds dev servers with lsof.
     dependencies:
       - lsof
+    # The license, and the name, description and icon that Linux app stores show.
+    contents:
+      - src: LICENSE
+        dst: /usr/share/doc/tailserve/copyright
+      - src: packaging/linux/com.marcomontalbano.tailserve.metainfo.xml
+        dst: /usr/share/metainfo/com.marcomontalbano.tailserve.metainfo.xml
+      - src: packaging/linux/icons/com.marcomontalbano.tailserve.svg
+        dst: /usr/share/icons/hicolor/scalable/apps/com.marcomontalbano.tailserve.svg
+      - src: packaging/linux/icons/com.marcomontalbano.tailserve-64.png
+        dst: /usr/share/icons/hicolor/64x64/apps/com.marcomontalbano.tailserve.png
+      - src: packaging/linux/icons/com.marcomontalbano.tailserve-128.png
+        dst: /usr/share/icons/hicolor/128x128/apps/com.marcomontalbano.tailserve.png
+      - src: packaging/linux/icons/com.marcomontalbano.tailserve-256.png
+        dst: /usr/share/icons/hicolor/256x256/apps/com.marcomontalbano.tailserve.png
 
 checksum:
   name_template: checksums.txt

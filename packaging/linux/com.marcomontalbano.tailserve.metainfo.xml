@@ -1,0 +1,58 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- What Linux app stores show for tailserve: name, description, icon, screenshots and links. -->
+<component type="console-application">
+  <id>com.marcomontalbano.tailserve</id>
+  <name>tailserve</name>
+  <summary>Serve your dev servers on your tailnet, automatically</summary>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>MIT</project_license>
+
+  <developer id="com.marcomontalbano">
+    <name>Marco Montalbano</name>
+  </developer>
+
+  <description>
+    <p>
+      tailserve watches the development servers running on your machine and makes the ones you
+      allow reachable from every device in your Tailscale network, with a dashboard that links
+      to all of them.
+    </p>
+    <ul>
+      <li>Nothing is served until you allow it, by port, process name, or both.</li>
+      <li>When a dev server starts it is served, and when it stops or crashes it goes away.</li>
+      <li>Sensitive ports such as SSH, databases and debuggers stay locked unless named exactly.</li>
+      <li>Everything it serves lives in its own Tailscale session, so nothing is left behind.</li>
+    </ul>
+    <p>tailserve needs Tailscale running and logged in to a tailnet.</p>
+  </description>
+
+  <icon type="stock">com.marcomontalbano.tailserve</icon>
+
+  <categories>
+    <category>Development</category>
+    <category>Network</category>
+  </categories>
+
+  <keywords>
+    <keyword>tailscale</keyword>
+    <keyword>dev server</keyword>
+    <keyword>localhost</keyword>
+  </keywords>
+
+  <provides>
+    <binary>tailserve</binary>
+  </provides>
+
+  <url type="homepage">https://github.com/marcomontalbano/tailserve</url>
+  <url type="bugtracker">https://github.com/marcomontalbano/tailserve/issues</url>
+  <url type="vcs-browser">https://github.com/marcomontalbano/tailserve</url>
+
+  <screenshots>
+    <screenshot type="default">
+      <caption>The dashboard, listing every served dev server grouped by repository</caption>
+      <image>https://raw.githubusercontent.com/marcomontalbano/tailserve/main/images/screenshot-light.png</image>
+    </screenshot>
+  </screenshots>
+
+  <content_rating type="oars-1.1"/>
+</component>
