@@ -68,11 +68,19 @@ tailserve start
 `tailserve start` prints the address of the dashboard, something like `https://my-laptop.your-tailnet.ts.net/`. Open it from any device on your tailnet :sunglasses:
 
 > [!NOTE]
-> Not using Homebrew? Download the archive for your Mac from the [latest release](https://github.com/marcomontalbano/tailserve/releases/latest), or build it with `go install github.com/marcomontalbano/tailserve@latest`.
+> Not using Homebrew? Use the install script below, which works on macOS too, or build it with `go install github.com/marcomontalbano/tailserve@latest`.
 
 ### On Linux
 
-Download the `.deb` or `.rpm` for your machine from the [latest release](https://github.com/marcomontalbano/tailserve/releases/latest) and install it:
+Install it with the install script, on any distribution:
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/marcomontalbano/tailserve/main/install.sh | sh
+```
+
+It downloads the latest release for your machine, checks its checksum and puts `tailserve` in `~/.local/bin`, no `sudo` needed. Run `tailserve update` to get new versions.
+
+Prefer your package manager? Download the `.deb` or `.rpm` from the [latest release](https://github.com/marcomontalbano/tailserve/releases/latest) instead:
 
 ```sh
 sudo apt install ./tailserve_*_linux_amd64.deb   # Debian, Ubuntu
@@ -109,6 +117,7 @@ tailserve allow     # pick running Services to serve, or add a Rule directly
 tailserve deny      # pick Rules to remove
 tailserve config    # open the config file in $EDITOR
 tailserve version   # the version of tailserve; add --daemon for the running one too
+tailserve update    # update to the latest release, when installed with the install script
 ```
 
 ### Allow and deny
