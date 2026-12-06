@@ -8,9 +8,13 @@ import (
 	"flag"
 	"fmt"
 	"log"
+	"net/http"
 	"os"
 	"os/exec"
 	"os/signal"
+	"path/filepath"
+	"regexp"
+	"runtime"
 	"strings"
 	"syscall"
 	"text/tabwriter"
@@ -24,6 +28,7 @@ import (
 	"github.com/marcomontalbano/tailserve/internal/discovery"
 	"github.com/marcomontalbano/tailserve/internal/status"
 	"github.com/marcomontalbano/tailserve/internal/tailnet"
+	"github.com/marcomontalbano/tailserve/internal/update"
 	"github.com/marcomontalbano/tailserve/internal/wizard"
 	"golang.org/x/term"
 )
@@ -43,6 +48,7 @@ Usage:
   tailserve config    Open the config file in $EDITOR
   tailserve version   Show the version of tailserve
       --daemon        Also show the version of the running tailserve
+  tailserve update    Update tailserve to the latest release, when installed with install.sh
   tailserve help      Show this help
 `
 
@@ -87,6 +93,8 @@ func main() {
 		includesDaemon := flags.Bool("daemon", false, "also show the version of the running tailserve")
 		_ = flags.Parse(os.Args[2:])
 		err = printVersion(*includesDaemon)
+	case "update":
+		err = updateTailserve()
 	case "help", "-h", "--help":
 		fmt.Print(usage)
 	default:
@@ -136,6 +144,62 @@ func printVersion(includesDaemon bool) error {
 	default:
 		// A tailserve older than this field answers without a version.
 		fmt.Println("Daemon: " + cmp.Or(snapshot.Version, "unknown"))
+	}
+	return nil
+}
+
+// releaseVersionPattern matches the version of a release build, such as "0.3.0".
+var releaseVersionPattern = regexp.MustCompile(`^[0-9]+\.[0-9]+\.[0-9]+$`)
+
+// updateTailserve replaces this tailserve with the latest release when install.sh
+// installed it, and says how to update it otherwise.
+func updateTailserve() error {
+	executablePath, err := os.Executable()
+	if err != nil {
+		return err
+	}
+	if resolvedPath, err := filepath.EvalSymlinks(executablePath); err == nil {
+		executablePath = resolvedPath
+	}
+	goBinFolder := filepath.Join(cmp.Or(os.Getenv("GOPATH"), filepath.Join(os.Getenv("HOME"), "go")), "bin")
+
+	switch update.InstallMethodOf(executablePath, goBinFolder) {
+	case update.Homebrew:
+		fmt.Println("tailserve was installed with Homebrew: run `brew upgrade tailserve`.")
+		return nil
+	case update.Package:
+		fmt.Println("tailserve was installed from a .deb or .rpm: install the new package from " + update.ReleasesURL + "/latest.")
+		return nil
+	case update.GoInstall:
+		fmt.Println("tailserve was installed with Go: run `go install github.com/marcomontalbano/tailserve@latest`.")
+		return nil
+	}
+
+	currentVersion := buildinfo.Current(version, commit).Version
+	if !releaseVersionPattern.MatchString(currentVersion) {
+		return fmt.Errorf("this is a development build (%s), not a release: build it again from the sources", currentVersion)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
+	defer cancel()
+	latestVersion, err := update.LatestVersion(ctx, http.DefaultClient, update.ReleasesURL)
+	if err != nil {
+		return err
+	}
+	if latestVersion == currentVersion {
+		fmt.Printf("tailserve %s is the latest version.\n", currentVersion)
+		return nil
+	}
+
+	fmt.Printf("Updating tailserve %s to %s...\n", currentVersion, latestVersion)
+	if err := update.Install(ctx, http.DefaultClient, update.ReleasesURL, latestVersion, runtime.GOOS, runtime.GOARCH, executablePath); err != nil {
+		return err
+	}
+	fmt.Printf("Updated tailserve to %s.\n", latestVersion)
+
+	statusCtx, statusCancel := context.WithTimeout(context.Background(), 2*time.Second)
+	defer statusCancel()
+	if _, err := control.FetchSnapshot(statusCtx); err == nil {
+		fmt.Println("The running tailserve still runs the old version: run `tailserve stop`, then `tailserve start`.")
 	}
 	return nil
 }
