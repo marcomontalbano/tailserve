@@ -68,3 +68,29 @@ func TestNameContainers(t *testing.T) {
 		t.Errorf("a Docker port without a container got one: %+v", got)
 	}
 }
+
+func TestAddUnseenContainers(t *testing.T) {
+	containers := map[uint16]container{
+		8080: {name: "shop-adminer-1", image: "adminer", composeService: "adminer", composeFolder: "/Users/me/shop"},
+		3000: {name: "web", image: "nginx:latest"},
+	}
+	services := []Service{
+		{Port: 3000, ProcessName: "rootlesskit", PID: 42, Container: "web", Tool: "nginx:latest"},
+		{Port: 5173, ProcessName: "node", PID: 7, Tool: "vite"},
+	}
+
+	services = addUnseenContainers(services, containers)
+
+	if len(services) != 3 {
+		t.Fatalf("got %d Services, want the 2 seen plus the unseen 8080: %+v", len(services), services)
+	}
+	if got := services[0]; got.Port != 3000 || got.ProcessName != "rootlesskit" {
+		t.Errorf("the port lsof saw was replaced: %+v", got)
+	}
+	if got := services[2]; got.Port != 8080 || got.ProcessName != "docker-proxy" || got.Container != "shop-adminer-1" || got.Folder != "/Users/me/shop" || got.ToolWithProcessName() != "adminer (docker)" {
+		t.Errorf("unseen container = %+v, want the adminer container held by docker-proxy", got)
+	}
+	if !slices.IsSortedFunc(services, func(a, b Service) int { return int(a.Port) - int(b.Port) }) {
+		t.Errorf("Services are not sorted by port: %+v", services)
+	}
+}

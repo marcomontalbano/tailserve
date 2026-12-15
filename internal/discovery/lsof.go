@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"os/exec"
+	"runtime"
 	"slices"
 	"strconv"
 	"strings"
@@ -64,6 +65,11 @@ func (s *LsofScanner) Scan(ctx context.Context) ([]Service, error) {
 		services[index].Tool = details.tool
 	}
 	s.nameContainers(ctx, services)
+	// Rootful Docker on Linux publishes ports through docker-proxy, run by root, which
+	// the user's lsof cannot see: those ports come from Docker itself.
+	if runtime.GOOS == "linux" {
+		services = addUnseenContainers(services, s.containersByPort(ctx))
+	}
 	return services, nil
 }
 

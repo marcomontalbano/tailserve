@@ -6,6 +6,7 @@ import (
 	"cmp"
 	"context"
 	"os/exec"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -71,6 +72,40 @@ func (s *LsofScanner) nameContainers(ctx context.Context, services []Service) {
 		services[index].Folder = found.composeFolder
 		services[index].Repository = findRepository(found.composeFolder)
 	}
+}
+
+// unseenProcessName is the Process name of a container's port that lsof did not
+// report: docker-proxy is what holds it on Linux, so a Rule can name it.
+const unseenProcessName = "docker-proxy"
+
+// addUnseenContainers adds to services a Service for each port in containers that
+// services lacks, sorted by port like lsof's; its PID is 0, being unknown.
+func addUnseenContainers(services []Service, containers map[uint16]container) []Service {
+	seenPorts := map[uint16]bool{}
+	for _, service := range services {
+		seenPorts[service.Port] = true
+	}
+	added := false
+	for port, found := range containers {
+		if seenPorts[port] {
+			continue
+		}
+		services = append(services, Service{
+			Port:        port,
+			ProcessName: unseenProcessName,
+			Container:   found.name,
+			Tool:        cmp.Or(found.composeService, found.image),
+			Folder:      found.composeFolder,
+			Repository:  findRepository(found.composeFolder),
+		})
+		added = true
+	}
+	if added {
+		slices.SortFunc(services, func(a, b Service) int {
+			return cmp.Or(cmp.Compare(a.Port, b.Port), cmp.Compare(a.PID, b.PID))
+		})
+	}
+	return services
 }
 
 // parseDockerPS reads the output of `docker ps --format dockerFormat` into the containers by host port.

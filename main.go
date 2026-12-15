@@ -15,6 +15,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"runtime"
+	"strconv"
 	"strings"
 	"sync"
 	"syscall"
@@ -542,8 +543,13 @@ func printSnapshot(snapshot status.Snapshot, showAll bool) error {
 			if row.Service.Repository != nil {
 				repositoryName = row.Service.Repository.Name
 			}
-			fmt.Fprintf(table, "%d\t%s\t%s\t%d\t%s\t%s\n",
-				row.Service.Port, row.Service.ToolWithProcessName(), repositoryName, row.Service.PID, row.State, row.Detail)
+			// A container port found through Docker has no PID: its process belongs to root.
+			pid := "-"
+			if row.Service.PID != 0 {
+				pid = strconv.Itoa(row.Service.PID)
+			}
+			fmt.Fprintf(table, "%d\t%s\t%s\t%s\t%s\t%s\n",
+				row.Service.Port, row.Service.ToolWithProcessName(), repositoryName, pid, row.State, row.Detail)
 		}
 		if err := table.Flush(); err != nil {
 			return err
