@@ -11,12 +11,16 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 )
 
 // LsofScanner finds Services by running lsof, so it sees only the processes of the current user.
 // Keep one LsofScanner across scans: it remembers what it learned about each process instead of asking again.
 type LsofScanner struct {
 	detailsByProcess map[processKey]processDetails
+	// listedContainers is what `docker ps` listed at containersListedAt, by host port.
+	listedContainers   map[uint16]container
+	containersListedAt time.Time
 }
 
 // processDetails is what a process keeps for its whole life: where it runs and what it runs.
@@ -59,6 +63,7 @@ func (s *LsofScanner) Scan(ctx context.Context) ([]Service, error) {
 		services[index].Repository = details.repository
 		services[index].Tool = details.tool
 	}
+	s.nameContainers(ctx, services)
 	return services, nil
 }
 

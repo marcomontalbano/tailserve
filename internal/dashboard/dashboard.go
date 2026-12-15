@@ -38,7 +38,7 @@ type group struct {
 // link is one Service on the Dashboard.
 type link struct {
 	Port uint16
-	// Name is the Repository name, else the folder name, else "<tool> on <port>".
+	// Name is the Repository name, else the folder name, else the Docker container, else "<tool> on <port>".
 	Name string
 	// Location is the path inside the Repository, "/ (repo root)" at its root, or the folder outside any Repository.
 	Location string
@@ -93,7 +93,7 @@ func dashboardLinks(rows []status.Row, isOnThisMachine, hasTailscaleProblem bool
 		service := row.Service
 		serviceLink := link{
 			Port:               service.Port,
-			Name:               cmp.Or(service.FolderName(), fmt.Sprintf("%s on %d", service.ToolName(), service.Port)),
+			Name:               cmp.Or(service.FolderName(), service.Container, fmt.Sprintf("%s on %d", service.ToolName(), service.Port)),
 			Location:           service.ShortFolder(),
 			Tool:               service.ToolName(),
 			Folder:             service.ShortFolder(),
