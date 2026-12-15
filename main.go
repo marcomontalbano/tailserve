@@ -310,7 +310,14 @@ func chooseRulesToAdd() ([]allowlist.Rule, error) {
 		fmt.Println("Every running Service is already allowed.")
 		return nil, nil
 	}
-	return wizard.ChooseRulesToAdd(unservedRows, answersHTTPOf(unservedRows))
+	// An unreadable config marks no random ports: allow reports the config error when it writes the Rules.
+	var randomPorts *allowlist.PortRange
+	if configPath, err := config.Path(); err == nil {
+		if loadedConfig, err := config.Load(configPath); err == nil {
+			randomPorts = loadedConfig.Allowlist.RandomPorts
+		}
+	}
+	return wizard.ChooseRulesToAdd(unservedRows, answersHTTPOf(unservedRows), randomPorts)
 }
 
 // answersHTTPOf checks every Service of rows for HTTP at once, so a few silent
@@ -511,10 +518,15 @@ func printSnapshot(snapshot status.Snapshot, showAll bool) error {
 	fmt.Println()
 
 	var shownRows []status.Row
-	hiddenCount := 0
+	notAllowedCount, randomPortCount := 0, 0
 	for _, row := range snapshot.Rows {
-		if row.State == status.NotAllowed && !showAll {
-			hiddenCount++
+		switch {
+		case showAll:
+		case row.State == status.NotAllowed:
+			notAllowedCount++
+			continue
+		case row.State == status.RandomPort:
+			randomPortCount++
 			continue
 		}
 		shownRows = append(shownRows, row)
@@ -538,8 +550,11 @@ func printSnapshot(snapshot status.Snapshot, showAll bool) error {
 		}
 	}
 
-	if hiddenCount > 0 {
-		fmt.Printf("\n%d more Services are not allowed by any Rule: run `tailserve status --all` to list them.\n", hiddenCount)
+	if notAllowedCount > 0 {
+		fmt.Printf("\n%d more Services are not allowed by any Rule: run `tailserve status --all` to list them.\n", notAllowedCount)
+	}
+	if randomPortCount > 0 {
+		fmt.Printf("\n%d more Services run on ports the system picked at random, usually internal: run `tailserve status --all` to list them.\n", randomPortCount)
 	}
 	if snapshot.RuleCount == 0 && snapshot.ConfigError == "" {
 		fmt.Println("\nNothing is allowed yet: run `tailserve allow` to pick the Services to serve.")

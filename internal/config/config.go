@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 
 	"github.com/marcomontalbano/tailserve/internal/allowlist"
+	"github.com/marcomontalbano/tailserve/internal/randomports"
 	"github.com/pelletier/go-toml/v2"
 )
 
@@ -39,6 +40,9 @@ const header = `# tailserve config. Nothing is served until a Rule below allows 
 #
 # [dashboard]
 # local_port = 7171    # the Dashboard at http://localhost:7171; 0 turns it off; applies at the next start
+#
+# [serve]
+# random_ports = true  # also serve ports the system picks at random, usually internal; off by default
 `
 
 // DefaultDashboardLocalPort is the port of the Dashboard on this machine when the config names none.
@@ -71,7 +75,7 @@ func EnsureFile(path string) (bool, error) {
 func Load(path string) (Config, error) {
 	content, err := os.ReadFile(path)
 	if errors.Is(err, fs.ErrNotExist) {
-		return Config{Allowlist: allowlist.New(nil, nil), DashboardLocalPort: DefaultDashboardLocalPort}, nil
+		return configFile{}.config()
 	}
 	if err != nil {
 		return Config{}, fmt.Errorf("reading %s: %w", path, err)
@@ -88,6 +92,13 @@ type configFile struct {
 	Allow     []ruleEntry     `toml:"allow,omitempty"`
 	Locked    *lockedTable    `toml:"locked,omitempty"`
 	Dashboard *dashboardTable `toml:"dashboard,omitempty"`
+	Serve     *serveTable     `toml:"serve,omitempty"`
+}
+
+// serveTable is the [serve] table.
+type serveTable struct {
+	// RandomPorts serves ports the system picked at random like any other; nil or false skips them.
+	RandomPorts *bool `toml:"random_ports,omitempty"`
 }
 
 // dashboardTable is the [dashboard] table.
@@ -131,6 +142,10 @@ func (file configFile) config() (Config, error) {
 	list, err := file.allowlist()
 	if err != nil {
 		return Config{}, err
+	}
+	if file.Serve == nil || file.Serve.RandomPorts == nil || !*file.Serve.RandomPorts {
+		randomPorts := randomports.Range()
+		list.RandomPorts = &randomPorts
 	}
 	loadedConfig := Config{Allowlist: list, DashboardLocalPort: DefaultDashboardLocalPort}
 	if file.Dashboard != nil && file.Dashboard.LocalPort != nil {

@@ -22,6 +22,8 @@ const (
 	Reserved               State = "reserved"
 	// NotServed means the Service is allowed, but something keeps it off the tailnet; Detail says what.
 	NotServed State = "not served"
+	// RandomPort means a Rule matches, but the system picked the port at random and no Rule names it by port.
+	RandomPort State = "random port"
 	// NotHTTP means the Service is allowed but does not answer HTTP, so a tailnet mapping could not reach it.
 	NotHTTP State = "not HTTP"
 )
@@ -93,6 +95,8 @@ func Describe(services []discovery.Service, list allowlist.Allowlist, outsideSer
 			rows = append(rows, Row{Service: service, State: Locked, Detail: decision.Reason})
 		case allowlist.Reserved:
 			rows = append(rows, Row{Service: service, State: Reserved, Detail: decision.Reason})
+		case allowlist.RandomPort:
+			rows = append(rows, Row{Service: service, State: RandomPort, Detail: decision.Reason})
 		}
 	}
 	return rows

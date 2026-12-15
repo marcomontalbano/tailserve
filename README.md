@@ -169,6 +169,9 @@ ports = [4000]       # more locked ports: only a Rule naming one exactly serves 
 
 [dashboard]
 local_port = 7171    # the dashboard at http://localhost:7171; 0 turns it off
+
+[serve]
+random_ports = true  # also serve ports the system picks at random, usually internal; off by default
 ```
 
 ### Locked ports

@@ -73,3 +73,33 @@ func TestRangeDoesNotUnlockLockedPort(t *testing.T) {
 		t.Errorf("Decide(9229) = %+v, want Locked", decision)
 	}
 }
+
+func TestRandomPortNeedsARuleNamingItByPort(t *testing.T) {
+	randomPorts := PortRange{First: 49152, Last: 65535}
+	byProcess := Rule{Process: "workerd"}
+	byExactPort := Rule{Port: &PortRange{First: 63707, Last: 63707}}
+	byRange := Rule{Port: &PortRange{First: 60000, Last: 65000}}
+
+	for _, test := range []struct {
+		name        string
+		rules       []Rule
+		randomPorts *PortRange
+		port        uint16
+		want        Verdict
+	}{
+		{"a process Rule skips a random port", []Rule{byProcess}, &randomPorts, 63707, RandomPort},
+		{"a process Rule serves a fixed port", []Rule{byProcess}, &randomPorts, 8787, Allowed},
+		{"an exact port Rule serves a random port", []Rule{byProcess, byExactPort}, &randomPorts, 63707, Allowed},
+		{"a range Rule serves a random port in it", []Rule{byRange}, &randomPorts, 63707, Allowed},
+		{"random_ports = true serves it", []Rule{byProcess}, nil, 63707, Allowed},
+		{"no Rule is still not allowed", nil, &randomPorts, 63707, NotAllowed},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			list := New(test.rules, nil)
+			list.RandomPorts = test.randomPorts
+			if got := list.Decide(test.port, "workerd").Verdict; got != test.want {
+				t.Errorf("Decide(%d) = %v, want %v", test.port, got, test.want)
+			}
+		})
+	}
+}

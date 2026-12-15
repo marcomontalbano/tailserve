@@ -116,6 +116,10 @@ type Allowlist struct {
 	Rules []Rule
 	// LockedPorts holds DefaultLockedPorts and the ports the config adds to them.
 	LockedPorts map[uint16]bool
+	// RandomPorts is the range the system picks free ports from, which programs use
+	// for internal servers: a port in it is served only when a Rule names it by port
+	// or range. Nil serves those ports like any other.
+	RandomPorts *PortRange
 }
 
 // New builds an Allowlist whose Locked ports are the defaults plus extraLockedPorts.
@@ -142,6 +146,8 @@ const (
 	Locked
 	// Reserved means the Dashboard uses the port.
 	Reserved
+	// RandomPort means a Rule matches, but the port is one the system picked at random and no Rule names it by port.
+	RandomPort
 )
 
 // Decision is a Verdict with the reason a person reads in `tailserve status`.
@@ -173,6 +179,14 @@ func (a Allowlist) Decide(port uint16, processName string) Decision {
 			}
 		}
 		return Decision{Verdict: Locked, Reason: fmt.Sprintf("port %d is locked: only a Rule naming exactly this port serves it", port)}
+	}
+	if a.RandomPorts != nil && a.RandomPorts.Contains(port) {
+		for _, rule := range matchingRules {
+			if rule.Port != nil {
+				return Decision{Verdict: Allowed, Reason: "allowed by Rule " + rule.String()}
+			}
+		}
+		return Decision{Verdict: RandomPort, Reason: fmt.Sprintf("port %d was picked at random by the system, so it is likely internal: name it in a Rule, or set [serve] random_ports = true", port)}
 	}
 	return Decision{Verdict: Allowed, Reason: "allowed by Rule " + matchingRules[0].String()}
 }
