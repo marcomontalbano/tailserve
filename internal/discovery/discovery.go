@@ -21,6 +21,8 @@ type Service struct {
 	Folder string
 	// Repository holds Folder; nil outside any git repository.
 	Repository *Repository
+	// Container is the Docker container whose published port this is, such as "shop-app-1"; empty for any other process.
+	Container string
 	// Tool is what the process runs, with its subcommand, such as "astro dev"; empty when unknown.
 	Tool string
 }
@@ -35,11 +37,17 @@ func (s Service) ToolName() string {
 
 // ToolWithProcessName returns the Tool followed by the Process name in brackets, such as
 // "astro dev (node)", or only the Process name when the Tool is unknown or the same.
+// A container's port reads "docker" as its Process name: "adminer (docker)".
 func (s Service) ToolWithProcessName() string {
-	if s.Tool == "" || strings.EqualFold(s.Tool, s.ProcessName) {
-		return s.ProcessName
+	// A container's port is opened by Docker's own process, whose name says less than "docker".
+	processName := s.ProcessName
+	if s.Container != "" {
+		processName = "docker"
 	}
-	return s.Tool + " (" + s.ProcessName + ")"
+	if s.Tool == "" || strings.EqualFold(s.Tool, processName) {
+		return processName
+	}
+	return s.Tool + " (" + processName + ")"
 }
 
 // PathInRepository returns Folder relative to the Repository root, such as

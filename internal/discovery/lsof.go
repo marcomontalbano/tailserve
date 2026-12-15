@@ -8,15 +8,20 @@ import (
 	"errors"
 	"fmt"
 	"os/exec"
+	"runtime"
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 )
 
 // LsofScanner finds Services by running lsof, so it sees only the processes of the current user.
 // Keep one LsofScanner across scans: it remembers what it learned about each process instead of asking again.
 type LsofScanner struct {
 	detailsByProcess map[processKey]processDetails
+	// listedContainers is what `docker ps` listed at containersListedAt, by host port.
+	listedContainers   map[uint16]container
+	containersListedAt time.Time
 }
 
 // processDetails is what a process keeps for its whole life: where it runs and what it runs.
@@ -58,6 +63,12 @@ func (s *LsofScanner) Scan(ctx context.Context) ([]Service, error) {
 		services[index].Folder = details.folder
 		services[index].Repository = details.repository
 		services[index].Tool = details.tool
+	}
+	s.nameContainers(ctx, services)
+	// Rootful Docker on Linux publishes ports through docker-proxy, run by root, which
+	// the user's lsof cannot see: those ports come from Docker itself.
+	if runtime.GOOS == "linux" {
+		services = addUnseenContainers(services, s.containersByPort(ctx))
 	}
 	return services, nil
 }
