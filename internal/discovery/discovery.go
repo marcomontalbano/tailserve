@@ -13,6 +13,8 @@ type Service struct {
 	Port        uint16
 	ProcessName string
 	PID         int
+	// ParentPID is the process that started this one, such as Wrangler for its workerd; 0 when unknown.
+	ParentPID int
 	// Addresses the Service listens on, such as "127.0.0.1", "[::1]" or "*" for every interface.
 	Addresses []string
 	// Folder is the working folder of the process, such as the project a dev server runs in; empty when unknown or "/".

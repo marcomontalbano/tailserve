@@ -17,6 +17,7 @@ n*:7000
 f10
 n*:7000
 p4242
+R4200
 cnode
 f21
 n127.0.0.1:5173
@@ -32,9 +33,9 @@ n127.0.0.1:9229
 	}
 
 	want := []Service{
-		{Port: 5173, ProcessName: "node", PID: 4242, Addresses: []string{"127.0.0.1", "[::1]"}},
+		{Port: 5173, ProcessName: "node", PID: 4242, ParentPID: 4200, Addresses: []string{"127.0.0.1", "[::1]"}},
 		{Port: 7000, ProcessName: "ControlCenter", PID: 1143, Addresses: []string{"*"}},
-		{Port: 9229, ProcessName: "node", PID: 4242, Addresses: []string{"127.0.0.1"}},
+		{Port: 9229, ProcessName: "node", PID: 4242, ParentPID: 4200, Addresses: []string{"127.0.0.1"}},
 	}
 	if !reflect.DeepEqual(services, want) {
 		t.Errorf("parseLsof() =\n%+v\nwant\n%+v", services, want)

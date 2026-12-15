@@ -16,6 +16,7 @@ import (
 	"regexp"
 	"runtime"
 	"strings"
+	"sync"
 	"syscall"
 	"text/tabwriter"
 	"time"
@@ -26,6 +27,7 @@ import (
 	"github.com/marcomontalbano/tailserve/internal/control"
 	"github.com/marcomontalbano/tailserve/internal/daemon"
 	"github.com/marcomontalbano/tailserve/internal/discovery"
+	"github.com/marcomontalbano/tailserve/internal/httpcheck"
 	"github.com/marcomontalbano/tailserve/internal/status"
 	"github.com/marcomontalbano/tailserve/internal/tailnet"
 	"github.com/marcomontalbano/tailserve/internal/update"
@@ -308,7 +310,37 @@ func chooseRulesToAdd() ([]allowlist.Rule, error) {
 		fmt.Println("Every running Service is already allowed.")
 		return nil, nil
 	}
-	return wizard.ChooseRulesToAdd(unservedRows)
+	// An unreadable config marks no random ports: allow reports the config error when it writes the Rules.
+	var randomPorts *allowlist.PortRange
+	if configPath, err := config.Path(); err == nil {
+		if loadedConfig, err := config.Load(configPath); err == nil {
+			randomPorts = loadedConfig.Allowlist.RandomPorts
+		}
+	}
+	return wizard.ChooseRulesToAdd(unservedRows, answersHTTPOf(unservedRows), randomPorts)
+}
+
+// answersHTTPOf checks every Service of rows for HTTP at once, so a few silent
+// ports do not add up to a long wait, and returns a lookup of the answers.
+func answersHTTPOf(rows []status.Row) func(discovery.Service) bool {
+	answers := make([]bool, len(rows))
+	var waitGroup sync.WaitGroup
+	for index, row := range rows {
+		waitGroup.Go(func() { answers[index] = httpcheck.AnswersHTTP(row.Service) })
+	}
+	waitGroup.Wait()
+
+	type serviceKey struct {
+		pid  int
+		port uint16
+	}
+	answersByService := map[serviceKey]bool{}
+	for index, row := range rows {
+		answersByService[serviceKey{row.Service.PID, row.Service.Port}] = answers[index]
+	}
+	return func(service discovery.Service) bool {
+		return answersByService[serviceKey{service.PID, service.Port}]
+	}
 }
 
 // deny removes the Rule given by port and process or, when neither is given, asks which Rules to remove.
@@ -450,7 +482,7 @@ func describeWithoutTailserve(ctx context.Context) (status.Snapshot, error) {
 	if err != nil {
 		snapshot.TailscaleError = err.Error()
 	}
-	snapshot.Rows = status.Describe(services, list, serves, nil, "")
+	snapshot.Rows = status.Describe(services, list, serves, nil, "", httpcheck.NewChecker().AnswersHTTP)
 	status.MarkNotServed(snapshot.Rows, "tailserve is not running")
 	return snapshot, nil
 }
@@ -486,10 +518,15 @@ func printSnapshot(snapshot status.Snapshot, showAll bool) error {
 	fmt.Println()
 
 	var shownRows []status.Row
-	hiddenCount := 0
+	notAllowedCount, randomPortCount := 0, 0
 	for _, row := range snapshot.Rows {
-		if row.State == status.NotAllowed && !showAll {
-			hiddenCount++
+		switch {
+		case showAll:
+		case row.State == status.NotAllowed:
+			notAllowedCount++
+			continue
+		case row.State == status.RandomPort:
+			randomPortCount++
 			continue
 		}
 		shownRows = append(shownRows, row)
@@ -513,8 +550,11 @@ func printSnapshot(snapshot status.Snapshot, showAll bool) error {
 		}
 	}
 
-	if hiddenCount > 0 {
-		fmt.Printf("\n%d more Services are not allowed by any Rule: run `tailserve status --all` to list them.\n", hiddenCount)
+	if notAllowedCount > 0 {
+		fmt.Printf("\n%d more Services are not allowed by any Rule: run `tailserve status --all` to list them.\n", notAllowedCount)
+	}
+	if randomPortCount > 0 {
+		fmt.Printf("\n%d more Services run on ports the system picked at random, usually internal: run `tailserve status --all` to list them.\n", randomPortCount)
 	}
 	if snapshot.RuleCount == 0 && snapshot.ConfigError == "" {
 		fmt.Println("\nNothing is allowed yet: run `tailserve allow` to pick the Services to serve.")

@@ -99,3 +99,20 @@ func TestParseDashboardLocalPort(t *testing.T) {
 		}
 	}
 }
+
+func TestParseRandomPorts(t *testing.T) {
+	for content, wantsSkipped := range map[string]bool{
+		"":                                true,
+		"[serve]\n":                       true,
+		"[serve]\nrandom_ports = false\n": true,
+		"[serve]\nrandom_ports = true\n":  false,
+	} {
+		loadedConfig, err := Parse([]byte(content))
+		if err != nil {
+			t.Fatalf("Parse(%q): %v", content, err)
+		}
+		if isSkipped := loadedConfig.Allowlist.RandomPorts != nil; isSkipped != wantsSkipped {
+			t.Errorf("Parse(%q) skips random ports: %v, want %v", content, isSkipped, wantsSkipped)
+		}
+	}
+}
