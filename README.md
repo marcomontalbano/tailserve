@@ -186,7 +186,7 @@ These ports are never served by a range or a process name, only by a Rule that n
 ### Requirements
 
 * macOS or Linux
-* [Go](https://go.dev/dl/) 1.27.4 or greater (`brew install go`)
+* [Go](https://go.dev/dl/) 1.27.5 or greater (`brew install go`)
 * [Tailscale](https://tailscale.com/download) logged in to a tailnet
 
 ### Setup
