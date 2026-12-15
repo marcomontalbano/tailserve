@@ -16,6 +16,7 @@ import (
 	"regexp"
 	"runtime"
 	"strings"
+	"sync"
 	"syscall"
 	"text/tabwriter"
 	"time"
@@ -26,6 +27,7 @@ import (
 	"github.com/marcomontalbano/tailserve/internal/control"
 	"github.com/marcomontalbano/tailserve/internal/daemon"
 	"github.com/marcomontalbano/tailserve/internal/discovery"
+	"github.com/marcomontalbano/tailserve/internal/httpcheck"
 	"github.com/marcomontalbano/tailserve/internal/status"
 	"github.com/marcomontalbano/tailserve/internal/tailnet"
 	"github.com/marcomontalbano/tailserve/internal/update"
@@ -308,7 +310,30 @@ func chooseRulesToAdd() ([]allowlist.Rule, error) {
 		fmt.Println("Every running Service is already allowed.")
 		return nil, nil
 	}
-	return wizard.ChooseRulesToAdd(unservedRows)
+	return wizard.ChooseRulesToAdd(unservedRows, answersHTTPOf(unservedRows))
+}
+
+// answersHTTPOf checks every Service of rows for HTTP at once, so a few silent
+// ports do not add up to a long wait, and returns a lookup of the answers.
+func answersHTTPOf(rows []status.Row) func(discovery.Service) bool {
+	answers := make([]bool, len(rows))
+	var waitGroup sync.WaitGroup
+	for index, row := range rows {
+		waitGroup.Go(func() { answers[index] = httpcheck.AnswersHTTP(row.Service) })
+	}
+	waitGroup.Wait()
+
+	type serviceKey struct {
+		pid  int
+		port uint16
+	}
+	answersByService := map[serviceKey]bool{}
+	for index, row := range rows {
+		answersByService[serviceKey{row.Service.PID, row.Service.Port}] = answers[index]
+	}
+	return func(service discovery.Service) bool {
+		return answersByService[serviceKey{service.PID, service.Port}]
+	}
 }
 
 // deny removes the Rule given by port and process or, when neither is given, asks which Rules to remove.
@@ -450,7 +475,7 @@ func describeWithoutTailserve(ctx context.Context) (status.Snapshot, error) {
 	if err != nil {
 		snapshot.TailscaleError = err.Error()
 	}
-	snapshot.Rows = status.Describe(services, list, serves, nil, "")
+	snapshot.Rows = status.Describe(services, list, serves, nil, "", httpcheck.NewChecker().AnswersHTTP)
 	status.MarkNotServed(snapshot.Rows, "tailserve is not running")
 	return snapshot, nil
 }

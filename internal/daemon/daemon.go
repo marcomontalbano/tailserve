@@ -19,6 +19,7 @@ import (
 	"github.com/marcomontalbano/tailserve/internal/control"
 	"github.com/marcomontalbano/tailserve/internal/dashboard"
 	"github.com/marcomontalbano/tailserve/internal/discovery"
+	"github.com/marcomontalbano/tailserve/internal/httpcheck"
 	"github.com/marcomontalbano/tailserve/internal/status"
 	"github.com/marcomontalbano/tailserve/internal/tailnet"
 	"tailscale.com/client/local"
@@ -76,6 +77,7 @@ func Run(ctx context.Context, configPath, version string, logger *log.Logger) er
 		version:             version,
 		allowlist:           allowlist.New(nil, nil),
 		scanner:             &discovery.LsofScanner{},
+		httpChecker:         httpcheck.NewChecker(),
 		tailscale:           tailnet.NewClient(),
 		logger:              logger,
 		dashboardTarget:     "http://" + tailnetDashboardListener.Addr().String(),
@@ -132,6 +134,7 @@ type daemon struct {
 	configModTime   time.Time
 	configError     string
 	scanner         discovery.Scanner
+	httpChecker     *httpcheck.Checker
 	tailscale       *local.Client
 	session         *tailnet.Session
 	logger          *log.Logger
@@ -196,7 +199,8 @@ func (d *daemon) poll(ctx context.Context) {
 		}
 	}
 
-	rows := status.Describe(services, d.allowlist, outsideServes, usedTailnetPorts, hostname)
+	d.httpChecker.Forget(services)
+	rows := status.Describe(services, d.allowlist, outsideServes, usedTailnetPorts, hostname, d.httpChecker.AnswersHTTP)
 
 	if tailscaleErr == nil {
 		mappings := tailnet.Mappings{Ports: status.ServedPorts(rows), DashboardPort: allowlist.DashboardPort}

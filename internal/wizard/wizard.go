@@ -8,6 +8,7 @@ import (
 
 	"github.com/charmbracelet/huh"
 	"github.com/marcomontalbano/tailserve/internal/allowlist"
+	"github.com/marcomontalbano/tailserve/internal/discovery"
 	"github.com/marcomontalbano/tailserve/internal/status"
 )
 
@@ -23,7 +24,8 @@ const (
 
 // ChooseRulesToAdd asks which of the not yet Served Services in rows to serve,
 // and whether each one is matched by its port and Process name, its port, or its Process name.
-func ChooseRulesToAdd(rows []status.Row) ([]allowlist.Rule, error) {
+// The Services answersHTTP says no to are marked, since tailserve would not serve them.
+func ChooseRulesToAdd(rows []status.Row, answersHTTP func(discovery.Service) bool) ([]allowlist.Rule, error) {
 	var options []huh.Option[int]
 	for index, row := range rows {
 		label := fmt.Sprintf("%s on %d", row.Service.ToolWithProcessName(), row.Service.Port)
@@ -32,6 +34,9 @@ func ChooseRulesToAdd(rows []status.Row) ([]allowlist.Rule, error) {
 		}
 		if row.State == status.Locked {
 			label += " · locked"
+		}
+		if !answersHTTP(row.Service) {
+			label += " · not HTTP, would not be served"
 		}
 		options = append(options, huh.NewOption(label, index))
 	}

@@ -22,6 +22,8 @@ const (
 	Reserved               State = "reserved"
 	// NotServed means the Service is allowed, but something keeps it off the tailnet; Detail says what.
 	NotServed State = "not served"
+	// NotHTTP means the Service is allowed but does not answer HTTP, so a tailnet mapping could not reach it.
+	NotHTTP State = "not HTTP"
 )
 
 // Row is one line of `tailserve status`.
@@ -56,9 +58,11 @@ type Snapshot struct {
 }
 
 // Describe decides the State of each Service. Allowed Services come out Served
-// at the same port of hostname, unless usedTailnetPorts already holds that port;
-// callers turn them into NotServed with MarkNotServed when they cannot serve them.
-func Describe(services []discovery.Service, list allowlist.Allowlist, outsideServes []tailnet.Serve, usedTailnetPorts map[uint16]bool, hostname string) []Row {
+// at the same port of hostname, unless answersHTTP says they do not answer HTTP
+// or usedTailnetPorts already holds that port; callers turn them into NotServed
+// with MarkNotServed when they cannot serve them. answersHTTP is asked only
+// about allowed Services, so tailserve never probes the others.
+func Describe(services []discovery.Service, list allowlist.Allowlist, outsideServes []tailnet.Serve, usedTailnetPorts map[uint16]bool, hostname string, answersHTTP func(discovery.Service) bool) []Row {
 	urlsByLocalPort := map[uint16]string{}
 	for _, serve := range outsideServes {
 		if _, found := urlsByLocalPort[serve.LocalPort]; !found {
@@ -76,7 +80,9 @@ func Describe(services []discovery.Service, list allowlist.Allowlist, outsideSer
 		decision := list.Decide(service.Port, service.ProcessName)
 		switch decision.Verdict {
 		case allowlist.Allowed:
-			if usedTailnetPorts[service.Port] {
+			if !answersHTTP(service) {
+				rows = append(rows, Row{Service: service, State: NotHTTP, Detail: "does not answer HTTP: tailserve serves websites only"})
+			} else if usedTailnetPorts[service.Port] {
 				rows = append(rows, Row{Service: service, State: NotServed, Detail: fmt.Sprintf("tailnet port %d is already used by another mapping", service.Port)})
 			} else {
 				rows = append(rows, Row{Service: service, State: Served, Detail: fmt.Sprintf("https://%s:%d", hostname, service.Port)})
