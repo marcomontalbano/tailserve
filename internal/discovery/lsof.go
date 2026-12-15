@@ -34,9 +34,9 @@ type processKey struct {
 
 // Scan returns one Service per process and port, with the folder each process runs in.
 func (s *LsofScanner) Scan(ctx context.Context) ([]Service, error) {
-	// +c 0 prints the full process name instead of its first 9 characters;
-	// -F pcn prints one field per line: p<pid>, c<name>, n<address:port>.
-	out, err := runLsof(ctx, "-nP", "-iTCP", "-sTCP:LISTEN", "+c", "0", "-F", "pcn")
+	// +c 0 prints the full process name instead of its first 9 characters, -R adds the
+	// parent PID; -F pcnR prints one field per line: p<pid>, c<name>, R<parent pid>, n<address:port>.
+	out, err := runLsof(ctx, "-nP", "-iTCP", "-sTCP:LISTEN", "+c", "0", "-R", "-F", "pcnR")
 	if err != nil {
 		return nil, err
 	}
@@ -69,6 +69,7 @@ func (s *LsofScanner) updateDetails(ctx context.Context, services []Service) err
 		s.detailsByProcess = map[processKey]processDetails{}
 	}
 	listeningProcesses := map[processKey]bool{}
+	parentPIDsByProcess := map[processKey]int{}
 	var newPIDs []string
 	for _, service := range services {
 		key := processKey{service.PID, service.ProcessName}
@@ -76,6 +77,7 @@ func (s *LsofScanner) updateDetails(ctx context.Context, services []Service) err
 			continue
 		}
 		listeningProcesses[key] = true
+		parentPIDsByProcess[key] = service.ParentPID
 		if _, known := s.detailsByProcess[key]; !known {
 			newPIDs = append(newPIDs, strconv.Itoa(service.PID))
 		}
@@ -104,10 +106,7 @@ func (s *LsofScanner) updateDetails(ctx context.Context, services []Service) err
 		}
 		// A process gone in the meantime, or run from "/", gets no folder.
 		folder := foldersByPID[key.pid]
-		details := processDetails{folder: folder, repository: findRepository(folder)}
-		if arguments, err := processArguments(key.pid); err == nil {
-			details.tool = toolOf(arguments)
-		}
+		details := processDetails{folder: folder, repository: findRepository(folder), tool: toolOfProcess(key.pid, parentPIDsByProcess[key], processArguments)}
 		s.detailsByProcess[key] = details
 	}
 	return nil
@@ -164,7 +163,7 @@ func parseLsof(out []byte) ([]Service, error) {
 		port uint16
 	}
 	servicesByKey := map[serviceKey]*Service{}
-	var pid int
+	var pid, parentPID int
 	var processName string
 
 	scanner := bufio.NewScanner(bytes.NewReader(out))
@@ -180,9 +179,11 @@ func parseLsof(out []byte) ([]Service, error) {
 			if err != nil {
 				return nil, fmt.Errorf("parsing lsof pid %q: %w", value, err)
 			}
-			pid, processName = parsedPID, ""
+			pid, parentPID, processName = parsedPID, 0, ""
 		case 'c':
 			processName = value
+		case 'R':
+			parentPID, _ = strconv.Atoi(value)
 		case 'n':
 			separator := strings.LastIndexByte(value, ':')
 			if separator < 0 {
@@ -196,7 +197,7 @@ func parseLsof(out []byte) ([]Service, error) {
 			key := serviceKey{pid: pid, port: uint16(port)}
 			service, found := servicesByKey[key]
 			if !found {
-				service = &Service{Port: uint16(port), ProcessName: processName, PID: pid}
+				service = &Service{Port: uint16(port), ProcessName: processName, PID: pid, ParentPID: parentPID}
 				servicesByKey[key] = service
 			}
 			if !slices.Contains(service.Addresses, address) {

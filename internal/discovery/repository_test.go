@@ -1,6 +1,7 @@
 package discovery
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"testing"
@@ -96,5 +97,39 @@ func TestToolOf(t *testing.T) {
 		if got := toolOf(test.arguments); got != test.want {
 			t.Errorf("toolOf(%q) = %q, want %q", test.arguments, got, test.want)
 		}
+	}
+}
+
+func TestToolOfProcess(t *testing.T) {
+	commandLines := map[int][]string{
+		100: {"node", "/p/app/node_modules/wrangler/bin/wrangler.js", "dev"},
+		101: {"/p/app/node_modules/@cloudflare/workerd-darwin-arm64/bin/workerd", "serve", "--binary"},
+		102: {"node", "/p/app/node_modules/.bin/../vite/bin/vite.js"},
+		200: {"python3", "-m", "http.server"},
+	}
+	argumentsOf := func(pid int) ([]string, error) {
+		if arguments, found := commandLines[pid]; found {
+			return arguments, nil
+		}
+		return nil, errors.New("no such process")
+	}
+
+	for _, test := range []struct {
+		name           string
+		pid, parentPID int
+		want           string
+	}{
+		{"its own Tool wins", 102, 100, "vite"},
+		{"workerd takes Wrangler's Tool", 101, 100, "wrangler dev"},
+		{"a parent without a Tool gives none", 101, 200, ""},
+		{"no parent gives none", 101, 0, ""},
+		{"launchd as parent gives none", 101, 1, ""},
+		{"a parent gone in the meantime gives none", 101, 999, ""},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			if got := toolOfProcess(test.pid, test.parentPID, argumentsOf); got != test.want {
+				t.Errorf("toolOfProcess(%d, %d) = %q, want %q", test.pid, test.parentPID, got, test.want)
+			}
+		})
 	}
 }

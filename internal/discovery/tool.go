@@ -52,3 +52,21 @@ func packageInNodeModules(path string) string {
 	}
 	return parts[0]
 }
+
+// toolOfProcess returns the Tool of the process pid or, when its own command line
+// names none, the Tool of the process that started it: Wrangler starts workerd,
+// which serves the app, so workerd is named "wrangler dev".
+func toolOfProcess(pid, parentPID int, argumentsOf func(int) ([]string, error)) string {
+	if arguments, err := argumentsOf(pid); err == nil {
+		if tool := toolOf(arguments); tool != "" {
+			return tool
+		}
+	}
+	if parentPID <= 1 {
+		return ""
+	}
+	if parentArguments, err := argumentsOf(parentPID); err == nil {
+		return toolOf(parentArguments)
+	}
+	return ""
+}
